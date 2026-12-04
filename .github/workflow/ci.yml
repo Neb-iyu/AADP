@@ -1,0 +1,128 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 2 * * *"   # nightly run, includes failure-injection
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Lint, typecheck, unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - name: Dependency audit
+        run: npm audit --audit-level=high
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage
+          path: "**/coverage"
+          if-no-files-found: ignore
+
+  integration:
+    name: Integration tests (Postgres, RabbitMQ, Redis)
+    needs: quality
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: aadp, POSTGRES_PASSWORD: aadp }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U aadp" --health-interval 5s --health-timeout 3s --health-retries 10
+      rabbitmq:
+        image: rabbitmq:3.13-management
+        ports: ["5672:5672"]
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping" --health-interval 10s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      RABBITMQ_URL: amqp://guest:guest@localhost:5672
+      REDIS_URL: redis://localhost:6379
+      REGISTRY_DATABASE_URL: postgresql://aadp:aadp@localhost:5432/registry
+      ORCHESTRATOR_DATABASE_URL: postgresql://aadp:aadp@localhost:5432/orchestrator
+      INDEXER_DATABASE_URL: postgresql://aadp:aadp@localhost:5432/indexer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - name: Create per-service databases
+        run: |
+          for db in registry orchestrator indexer; do
+            PGPASSWORD=aadp psql -h localhost -U aadp -d postgres -c "CREATE DATABASE $db;"
+          done
+      - run: npm run test:integration
+
+  docker-build:
+    name: Build image (${{ matrix.app }})
+    needs: quality
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [registry-service, orchestrator-service, indexer-service, web]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/docker/Dockerfile
+          build-args: APP=${{ matrix.app }}
+          push: false
+          cache-from: type=gha,scope=${{ matrix.app }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.app }}
+
+  failure-injection:
+    name: Failure-injection tests
+    needs: [integration, docker-build]
+    # Heavier job: only on main, nightly, or manual runs
+    if: github.ref == 'refs/heads/main' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start full stack
+        run: docker compose -f infra/docker-compose.yml -f infra/docker-compose.apps.yml up -d --build
+      - name: Wait for orchestrator
+        run: |
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:3002/health && exit 0
+            sleep 5
+          done
+          echo "Orchestrator did not become healthy"; exit 1
+      - name: Kill broker mid-run
+        run: ./scripts/failure-injection/kill-broker.sh
+      - name: Collect logs
+        if: always()
+        run: docker compose -f infra/docker-compose.yml -f infra/docker-compose.apps.yml logs > stack.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: failure-injection-evidence
+          path: |
+            stack.log
+            docs/evidence/
+      - name: Stop stack
+        if: always()
+        run: docker compose -f infra/docker-compose.yml
