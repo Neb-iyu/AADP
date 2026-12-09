@@ -1,0 +1,3 @@
+CREATE DATABASE registry;
+CREATE DATABASE orchestrator;
+CREATE DATABASE indexer;

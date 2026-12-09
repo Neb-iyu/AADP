@@ -1,0 +1,48 @@
+# Application services. Use together with docker-compose.yml:
+#   docker compose -f infra/docker-compose.yml -f infra/docker-compose.apps.yml up -d --build
+x-app: &app
+  restart: unless-stopped
+  depends_on:
+    postgres: { condition: service_healthy }
+    rabbitmq: { condition: service_healthy }
+    redis: { condition: service_healthy }
+
+services:
+  registry-service:
+    <<: *app
+    build: { context: .., dockerfile: infra/docker/Dockerfile, args: { APP: registry-service } }
+    environment:
+      PORT: 3001
+      DATABASE_URL: postgresql://${POSTGRES_USER:-aadp}:${POSTGRES_PASSWORD:-aadp}@postgres:5432/registry
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      REDIS_URL: redis://redis:6379
+    ports: ["3001:3001"]
+
+  orchestrator-service:
+    <<: *app
+    build: { context: .., dockerfile: infra/docker/Dockerfile, args: { APP: orchestrator-service } }
+    environment:
+      PORT: 3002
+      DATABASE_URL: postgresql://${POSTGRES_USER:-aadp}:${POSTGRES_PASSWORD:-aadp}@postgres:5432/orchestrator
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      REDIS_URL: redis://redis:6379
+      REGISTRY_URL: http://registry-service:3001
+      ELIGIBILITY_CACHE_TTL_SECONDS: 300
+      ELIGIBILITY_MAX_STALENESS_SECONDS: 86400
+      REGISTRY_TIMEOUT_MS: 2000
+    ports: ["3002:3002"]
+
+  indexer-service:
+    <<: *app
+    build: { context: .., dockerfile: infra/docker/Dockerfile, args: { APP: indexer-service } }
+    environment:
+      PORT: 3003
+      DATABASE_URL: postgresql://${POSTGRES_USER:-aadp}:${POSTGRES_PASSWORD:-aadp}@postgres:5432/indexer
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+    ports: ["3003:3003"]
+
+  web:
+    build: { context: .., dockerfile: infra/docker/Dockerfile, args: { APP: web } }
+    environment:
+      PORT: 3000
+    ports: ["3000:3000"]

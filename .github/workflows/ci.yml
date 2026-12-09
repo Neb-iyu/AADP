@@ -96,8 +96,10 @@ jobs:
   failure-injection:
     name: Failure-injection tests
     needs: [integration, docker-build]
-    # Heavier job: only on main, nightly, or manual runs
-    if: github.ref == 'refs/heads/main' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    # Heavier job: only on main, nightly, or manual runs.
+    # Gated until the services exist: it needs /health and start:prod.
+    # Enable with: gh variable set SERVICES_READY --body true
+    if: vars.SERVICES_READY == 'true' && (github.ref == 'refs/heads/main' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -125,4 +127,4 @@ jobs:
             docs/evidence/
       - name: Stop stack
         if: always()
-        run: docker compose -f infra/docker-compose.yml
+        run: docker compose -f infra/docker-compose.yml -f infra/docker-compose.apps.yml down -v

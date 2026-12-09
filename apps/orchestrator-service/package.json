@@ -1,0 +1,12 @@
+{
+  "name": "@aadp/orchestrator-service",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "lint": "echo \"TODO: add eslint for orchestrator-service\"",
+    "typecheck": "echo \"TODO: add tsc --noEmit for orchestrator-service\"",
+    "test": "echo \"TODO: add unit tests for orchestrator-service\"",
+    "test:integration": "echo \"TODO: add integration tests for orchestrator-service\"",
+    "build": "echo \"TODO: add build for orchestrator-service\""
+  }
+}

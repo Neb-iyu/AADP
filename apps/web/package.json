@@ -1,0 +1,12 @@
+{
+  "name": "@aadp/web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "lint": "echo \"TODO: add eslint for web\"",
+    "typecheck": "echo \"TODO: add tsc --noEmit for web\"",
+    "test": "echo \"TODO: add unit tests for web\"",
+    "test:integration": "echo \"TODO: add integration tests for web\"",
+    "build": "echo \"TODO: add build for web\""
+  }
+}
