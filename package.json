@@ -2,8 +2,13 @@
   "name": "aadp",
   "private": true,
   "version": "0.1.0",
-  "workspaces": ["apps/*", "libs/*"],
-  "engines": { "node": ">=20" },
+  "workspaces": [
+    "apps/*",
+    "libs/*"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "lint": "npm run lint --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
@@ -14,5 +19,14 @@
     "infra:down": "docker compose --env-file .env -f infra/docker-compose.yml down -v",
     "stack:up": "docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.apps.yml up -d --build",
     "stack:down": "docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.apps.yml down -v"
+  },
+  "devDependencies": {
+    "eslint": "^9.39.1",
+    "typescript-eslint": "^8.46.4"
+  },
+  "allowScripts": {
+    "@prisma/client@6.19.3": true,
+    "@prisma/engines@6.19.3": true,
+    "prisma@6.19.3": true
   }
 }

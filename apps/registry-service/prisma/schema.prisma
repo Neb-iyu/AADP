@@ -1,0 +1,36 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum EntityStatus {
+  ACTIVE
+  REVOKED
+}
+
+model Beneficiary {
+  id             String       @id @default(uuid())
+  nationalIdHash String       @unique
+  fullName       String
+  region         String
+  status         EntityStatus @default(ACTIVE)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([region, status])
+}
+
+model Vendor {
+  id        String       @id @default(uuid())
+  name      String
+  region    String
+  status    EntityStatus @default(ACTIVE)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  @@index([region, status])
+}
